@@ -1,0 +1,1081 @@
+import { Button, ComboBox, LineEdit, Palette, ScrollView, Switch, TextEdit } from "std-widgets.slint";
+
+export struct Action {
+    name: string,
+    key: string,
+    enabled: bool,
+    primary: bool,
+}
+
+export struct Entry {
+    name: string,
+    detail: string,
+    key: string,
+    selected: bool,
+    second: string,
+    third: string,
+    badge: string,
+    tone: int,
+    kind: string,
+    choices: [string],
+    choice: int,
+    checked: bool,
+    actions: [Action],
+}
+
+export struct ActionGroup { buttons: [Action], }
+export struct EntryGroup { title: string, rows: [Entry], }
+export struct ActivityItem { time: string, message: string, }
+
+global Theme {
+    in property <bool> light;
+    out property <brush> bg: light ? #edf1f4 : #10141a;
+    out property <brush> sidebar: light ? #f8fafc : #13181f;
+    out property <brush> surface: light ? #ffffff : #191f28;
+    out property <brush> raised: light ? #e4eaf0 : #222a35;
+    out property <brush> border: light ? #c6d0dc : #2c3542;
+    out property <brush> text: light ? #162133 : #edf2f7;
+    out property <brush> muted: light ? #47566b : #a3afbf;
+    out property <brush> accent-bg: light ? #dcf4ea : #1a3834;
+    out property <brush> accent-edge: light ? #aacfc0 : #2a514b;
+    out property <brush> accent-ink: light ? #086447 : #b3f8df;
+    out property <brush> field: light ? #f4f8fa : #141c23;
+    out property <color> green: light ? #087652 : #69e8bb;
+    out property <color> strong: light ? #086447 : #69e8bb;
+    out property <color> on-accent: light ? #ffffff : #09291e;
+    out property <color> warning: light ? #8a5700 : #f6cb86;
+    out property <color> error: light ? #a42736 : #fb8490;
+    out property <color> pending: light ? #205bbb : #80abff;
+}
+
+component Card inherits Rectangle {
+    background: Theme.surface;
+    border-color: Theme.border;
+    border-width: 1px;
+    border-radius: 12px;
+}
+
+component NavButton inherits Rectangle {
+    in property <string> label;
+    in property <string> spoken-label: label;
+    in property <image> glyph;
+    in property <bool> has-glyph;
+    in property <bool> selected;
+    in property <bool> accent;
+    in property <bool> outlined;
+    in property <bool> link;
+    in property <bool> enabled: true;
+    callback clicked;
+    forward-focus: focus;
+    accessible-role: button;
+    accessible-label: spoken-label;
+    accessible-enabled: enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    height: 39px;
+    border-radius: 8px;
+    background: accent ? (enabled ? Theme.strong : Theme.raised) : selected ? Theme.accent-bg : hit.has-hover ? Theme.raised : transparent;
+    border-width: focus.has-focus || selected || outlined ? 1px : 0px;
+    border-color: focus.has-focus ? (accent ? Theme.text : Theme.green) : selected ? Theme.accent-edge : Theme.border;
+    animate background { duration: 110ms; }
+    label-layout := HorizontalLayout {
+        padding-left: root.link ? 6px : 11px;
+        padding-right: root.link ? 6px : 11px;
+        spacing: 10px;
+        if root.has-glyph: VerticalLayout {
+            alignment: center;
+            width: 17px;
+            Image {
+                source: root.glyph;
+                height: 17px;
+                colorize: root.accent && root.enabled ? Theme.on-accent : root.selected ? Theme.accent-ink : Theme.muted;
+            }
+        }
+        Text {
+            text: root.label;
+            color: !root.enabled ? Theme.muted : root.accent ? Theme.on-accent : root.selected ? Theme.accent-ink : root.link ? Theme.green : root.outlined ? Theme.text : Theme.muted;
+            font-size: 13px;
+            font-weight: root.accent || root.selected || root.outlined ? 650 : 400;
+            vertical-alignment: center;
+            horizontal-alignment: root.accent ? center : left;
+            overflow: elide;
+        }
+    }
+    hit := TouchArea { enabled: root.enabled; clicked => { focus.focus(); root.clicked(); } }
+    focus := FocusScope {
+        // Leave pointer input to the full-width TouchArea.
+        width: 0px;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == Key.Space) { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+}
+
+component AccentButton inherits NavButton {
+    accent: true;
+    height: 36px;
+    horizontal-stretch: 0;
+    min-width: 86px;
+}
+
+component Metric inherits Card {
+    in property <string> caption;
+    in property <string> value;
+    in property <image> glyph;
+    min-height: 84px;
+    preferred-width: 100px;
+    horizontal-stretch: 1;
+    VerticalLayout {
+        padding: 13px;
+        spacing: 6px;
+        HorizontalLayout {
+            alignment: start;
+            spacing: 6px;
+            Image { source: root.glyph; width: 15px; height: 15px; colorize: Theme.muted; }
+            Text { text: root.caption; color: Theme.muted; font-size: 12px; overflow: elide; }
+        }
+        Text { text: root.value == "" ? "—" : root.value; color: Theme.text; font-size: 17px; font-weight: 650; overflow: elide; }
+        Rectangle {}
+    }
+}
+
+component PanelTitle inherits Text {
+    color: Theme.text;
+    font-size: 16px;
+    font-weight: 680;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+component Divider inherits Rectangle {
+    height: 1px;
+    background: Theme.border;
+}
+
+component StatusPill inherits Rectangle {
+    in property <string> label;
+    in property <int> tone;
+    private property <brush> ink: tone == 1 ? Theme.accent-ink : tone == 2 ? Theme.warning : tone == 3 ? Theme.error : tone == 4 ? Theme.pending : Theme.muted;
+    background: tone == 1 ? Theme.accent-bg : tone == 2 ? (Theme.light ? #f9edd8 : #3b3024) : Theme.raised;
+    border-radius: 12px;
+    height: 24px;
+    horizontal-stretch: 0;
+    HorizontalLayout {
+        alignment: start;
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            width: 6px;
+            Rectangle { width: 6px; height: 6px; border-radius: 3px; background: root.ink; }
+        }
+        Text { text: root.label; color: root.ink; font-size: 12px; vertical-alignment: center; overflow: elide; }
+    }
+}
+
+component Caption inherits Text {
+    color: Theme.muted;
+    font-size: 12px;
+    font-weight: 650;
+    overflow: elide;
+    vertical-alignment: center;
+}
+
+component ActionStrip inherits VerticalLayout {
+    in property <[ActionGroup]> groups;
+    in property <bool> locked;
+    callback invoke(string);
+    spacing: 6px;
+    for group in root.groups: HorizontalLayout {
+        alignment: start;
+        spacing: 6px;
+        for action in group.buttons: VerticalLayout {
+            horizontal-stretch: 0;
+            if action.primary: AccentButton {
+                label: action.name;
+                has-glyph: action.key == "start" || action.key == "stop" || action.key == "svc-stop" || action.key == "check";
+                glyph: action.key == "start" ? @image-url("icons/play.svg") : action.key == "check" ? @image-url("icons/refresh.svg") : @image-url("icons/stop.svg");
+                enabled: action.enabled && !root.locked;
+                clicked => { root.invoke(action.key); }
+            }
+            if !action.primary: NavButton {
+                label: action.name;
+                outlined: true;
+                has-glyph: action.key == "choose-strategy" || action.key == "restart" || action.key == "svc-restart";
+                glyph: action.key == "choose-strategy" ? @image-url("icons/layers.svg") : @image-url("icons/refresh.svg");
+                height: 36px;
+                enabled: action.enabled && !root.locked;
+                clicked => { root.invoke(action.key); }
+            }
+        }
+    }
+}
+
+component Notice inherits Card {
+    in property <string> text;
+    in property <brush> ink: Theme.muted;
+    in property <bool> warning;
+    background: warning ? (Theme.light ? #fff5e4 : #28241e) : Theme.surface;
+    clip: true;
+    if root.warning: Rectangle { width: 3px; background: Theme.warning; }
+    VerticalLayout {
+        padding: 11px;
+        Text { text: root.text; color: root.ink; wrap: word-wrap; }
+    }
+}
+
+component ZipPanel inherits Card {
+    in property <string> title;
+    in property <string> prompt;
+    in property <string> description;
+    in property <string> browse-label;
+    in property <bool> enabled;
+    in property <bool> primary;
+    in property <bool> drop-hover;
+    callback browse;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+        PanelTitle { text: root.title; }
+        drop-zone := Rectangle {
+            background: root.drop-hover ? Theme.accent-bg : Theme.field;
+            border-color: root.drop-hover ? Theme.green : Theme.accent-edge;
+            border-width: 1px;
+            border-radius: 9px;
+            vertical-stretch: 1;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 5px;
+                alignment: center;
+                HorizontalLayout {
+                    alignment: center;
+                    Image { source: @image-url("icons/upload.svg"); width: 21px; height: 21px; colorize: Theme.green; }
+                }
+                Text { text: root.prompt; color: Theme.text; horizontal-alignment: center; font-weight: 650; wrap: word-wrap; }
+                Text { text: root.description; color: Theme.muted; font-size: 12px; horizontal-alignment: center; wrap: word-wrap; }
+                HorizontalLayout {
+                    alignment: center;
+                    NavButton {
+                        label: root.browse-label;
+                        accent: root.primary;
+                        outlined: !root.primary;
+                        enabled: root.enabled;
+                        height: 32px;
+                        clicked => { root.browse(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component OverviewEvents inherits Card {
+    in property <string> title;
+    in property <string> empty-text;
+    in property <string> log-label;
+    in property <[ActivityItem]> items;
+    in property <bool> enabled;
+    callback open-log;
+    clip: true;
+    VerticalLayout {
+        HorizontalLayout {
+            height: 47px;
+            padding-left: 14px;
+            padding-right: 8px;
+            spacing: 5px;
+            PanelTitle { text: root.title; horizontal-stretch: 1; }
+            VerticalLayout {
+                alignment: center;
+                NavButton {
+                    label: root.log-label;
+                    link: true;
+                    height: 32px;
+                    enabled: root.enabled;
+                    clicked => { root.open-log(); }
+                }
+            }
+        }
+        Divider {}
+        if root.items.length == 0: HorizontalLayout {
+            padding: 14px;
+            Text { text: root.empty-text; color: Theme.muted; wrap: word-wrap; }
+        }
+        for item[index] in root.items: VerticalLayout {
+            HorizontalLayout {
+                padding: 9px;
+                padding-left: 14px;
+                padding-right: 14px;
+                spacing: 10px;
+                if item.time != "": Text { text: item.time; width: 48px; color: Theme.muted; font-family: "Consolas"; }
+                Text { text: item.message; color: Theme.text; wrap: word-wrap; }
+            }
+            if index + 1 < root.items.length: Divider {}
+        }
+        Rectangle { vertical-stretch: 1; }
+    }
+}
+
+component ReleasePanel inherits Card {
+    in property <string> title;
+    in property <string> release;
+    in property <string> installation;
+    in property <[ActionGroup]> actions;
+    in property <bool> enabled;
+    callback invoke(string);
+    VerticalLayout {
+        padding: 15px;
+        spacing: 10px;
+        PanelTitle { text: root.title; }
+        Text { text: root.release; color: Theme.text; font-size: 19px; font-weight: 650; wrap: word-wrap; }
+        Text { text: root.installation; color: Theme.muted; wrap: word-wrap; }
+        ActionStrip { groups: root.actions; locked: !root.enabled; invoke(key) => { root.invoke(key); } }
+        Rectangle { vertical-stretch: 1; }
+    }
+}
+
+component TableLine inherits Rectangle {
+    in property <Entry> entry;
+    in property <bool> header;
+    in property <bool> selectable;
+    in property <bool> enabled;
+    in property <bool> log-layout;
+    in property <bool> strategy-layout;
+    in property <bool> file-layout;
+    in property <bool> release-layout;
+    in property <string> open-label;
+    callback clicked;
+    callback invoke(string);
+    height: header ? 36px : strategy-layout ? 53px : 43px;
+    background: header ? Theme.sidebar : entry.selected ? Theme.accent-bg : (hit.has-hover ? Theme.raised : Theme.surface);
+    border-color: keyboard.has-focus ? Theme.green : transparent;
+    border-width: keyboard.has-focus ? 1px : 0px;
+    accessible-role: button;
+    accessible-enabled: root.selectable;
+    accessible-label: entry.name + " " + entry.second + " " + entry.third + (entry.badge == "" ? "" : " " + entry.badge);
+    accessible-action-default => { if (root.selectable) { root.clicked(); } }
+    forward-focus: keyboard;
+
+    hit := TouchArea { enabled: root.selectable; clicked => { keyboard.focus(); root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 9px;
+        VerticalLayout {
+            width: parent.width * (root.log-layout ? 0.27 : root.file-layout ? 0.42 : root.strategy-layout ? 0.27 : 0.25);
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.entry.name;
+                color: root.header ? Theme.muted : Theme.text;
+                font-weight: root.header || root.entry.selected || root.strategy-layout ? 650 : 400;
+                font-size: 12px;
+                font-family: !root.header && (root.log-layout || root.file-layout) ? "Consolas" : "Segoe UI";
+                overflow: elide;
+            }
+            if root.strategy-layout && !root.header: Text {
+                text: root.entry.second;
+                color: Theme.muted;
+                font-size: 11px;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            width: parent.width * (root.log-layout ? 0.13 : root.strategy-layout ? 0.20 : root.file-layout ? 0.35 : 0.24);
+            alignment: center;
+            if root.log-layout && !root.header: HorizontalLayout {
+                alignment: start;
+                StatusPill { label: root.entry.second; tone: root.entry.tone; }
+            }
+            if !root.log-layout || root.header: Caption {
+                text: root.strategy-layout ? root.entry.third : root.entry.second;
+                font-weight: root.header ? 650 : 400;
+            }
+        }
+        if root.log-layout: Text {
+            text: root.entry.third;
+            horizontal-stretch: 1;
+            color: root.header ? Theme.muted : Theme.text;
+            font-size: 12px;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        if !root.log-layout: VerticalLayout {
+            width: root.file-layout ? parent.width * 0.15 : parent.width * (root.strategy-layout ? 0.21 : 0.23);
+            alignment: center;
+            if root.file-layout && !root.header: Caption { text: root.open-label; color: Theme.green; }
+            if root.header: Caption { text: root.file-layout ? root.entry.badge : root.entry.third; }
+            if !root.header && root.entry.badge != "": HorizontalLayout {
+                alignment: start;
+                StatusPill { label: root.entry.badge; tone: root.entry.tone; }
+            }
+        }
+        if root.header && (root.strategy-layout || root.release-layout): Caption { text: root.entry.badge; }
+        if !root.header && root.entry.actions.length > 0: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            HorizontalLayout {
+                alignment: start;
+                spacing: 5px;
+                for action in root.entry.actions: NavButton {
+                    label: action.key == "favorite-on" ? "★" : action.key == "favorite" ? "☆" : action.name;
+                    spoken-label: action.name + " · " + root.entry.name;
+                    selected: action.key == "favorite-on";
+                    outlined: true;
+                    height: 29px;
+                    enabled: root.enabled && action.enabled;
+                    clicked => { root.invoke(action.key); }
+                }
+            }
+        }
+    }
+    Divider { y: parent.height - self.height; }
+    keyboard := FocusScope {
+        width: 0px;
+        enabled: root.selectable;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == Key.Space) { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+}
+
+component DetailRow inherits Rectangle {
+    in property <Entry> entry;
+    in property <bool> enabled;
+    in property <bool> uniform-controls;
+    callback pick;
+    callback choose(int);
+    background: entry.selected ? Theme.raised : Theme.surface;
+    HorizontalLayout {
+        padding: 9px;
+        padding-left: 15px;
+        padding-right: 15px;
+        spacing: 9px;
+        if root.entry.key != "" && root.entry.kind == "": VerticalLayout {
+            min-width: root.uniform-controls ? 274px : 0px;
+            max-width: root.uniform-controls ? 274px : parent.width;
+            horizontal-stretch: 0;
+            alignment: center;
+            Button {
+                height: 34px;
+                text: root.entry.name;
+                enabled: root.enabled;
+                clicked => { root.pick(); }
+            }
+        }
+        if root.entry.key == "" || root.entry.kind != "": Text {
+            text: root.entry.name;
+            color: Theme.text;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.entry.kind == "" && root.entry.detail != "": detail-value := Text {
+            text: root.entry.detail;
+            color: Theme.muted;
+            wrap: root.uniform-controls ? char-wrap : word-wrap;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+        }
+        if root.entry.badge != "": VerticalLayout {
+            alignment: center;
+            StatusPill { label: root.entry.badge; tone: root.entry.tone; }
+        }
+        if root.entry.kind == "switch": Switch {
+            accessible-label: root.entry.name;
+            enabled: root.enabled;
+            checked: root.entry.checked;
+            toggled => {
+                root.choose(self.checked ? 1 : 0);
+                self.checked = root.entry.checked;
+            }
+        }
+        if root.entry.kind == "select": ComboBox {
+            width: 170px;
+            accessible-label: root.entry.name;
+            enabled: root.enabled;
+            model: root.entry.choices;
+            current-index: root.entry.choice;
+            selected => {
+                root.choose(self.current-index);
+                self.current-index = root.entry.choice;
+            }
+        }
+    }
+}
+
+component SettingsPanel inherits Card {
+    in property <EntryGroup> group;
+    in property <bool> enabled;
+    in property <bool> uniform-controls;
+    callback pick(string);
+    callback choose(string, int);
+    clip: true;
+    VerticalLayout {
+        if root.group.title != "": VerticalLayout {
+            HorizontalLayout {
+                height: 47px;
+                padding-left: 15px;
+                PanelTitle { text: root.group.title; }
+            }
+            Divider {}
+        }
+        for item[index] in root.group.rows: VerticalLayout {
+            DetailRow {
+                entry: item;
+                enabled: root.enabled;
+                uniform-controls: root.uniform-controls;
+                pick => { root.pick(item.key); }
+                choose(value) => { root.choose(item.key, value); }
+            }
+            if index + 1 < root.group.rows.length: Divider {}
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "Zapret Manager";
+    preferred-width: 1000px;
+    preferred-height: 680px;
+    min-width: 760px;
+    min-height: 500px;
+    background: Theme.bg;
+    default-font-family: "Segoe UI";
+    default-font-size: 13px;
+    in property <image> app-icon;
+    icon: root.app-icon;
+
+    in-out property <int> page: 0;
+    in property <[string]> navigation;
+    in property <string> management-group;
+    in property <string> system-group;
+    private property <[image]> glyphs: [
+        @image-url("icons/home.svg"), @image-url("icons/layers.svg"), @image-url("icons/download.svg"),
+        @image-url("icons/service.svg"), @image-url("icons/list.svg"), @image-url("icons/pulse.svg"),
+        @image-url("icons/log.svg"), @image-url("icons/settings.svg"),
+    ];
+    in property <string> manager-version;
+    in property <string> engine-label;
+    in property <string> managed-engine-label;
+    in property <string> updates-link;
+    in property <string> logs-link;
+    in property <string> empty-activity;
+    in property <string> archive-title;
+    in property <string> drop-help;
+    in property <string> release-history;
+    in property <string> diagnostics-title;
+    in property <string> list-open-label;
+    in property <string> editor-title;
+    in property <string> subtitle;
+    in property <string> version-label;
+    in property <string> latest-label;
+    in property <string> strategy-label;
+    in property <string> uptime-label;
+    in property <string> activity-label;
+    in property <string> search-label;
+    in property <[string]> strategy-sorts;
+    in property <int> strategy-sort;
+    in property <string> sort-label;
+    in property <string> favorites-label;
+    in property <bool> only-favorites;
+    in property <string> drop-label;
+    in property <string> cancel-label;
+    in property <string> confirm-label;
+    in property <string> copy-label;
+    in property <string> status;
+    in property <string> service-status;
+    in property <string> service-label;
+    in property <string> release-feature;
+    in property <string> release-caption;
+    in property <string> browse-label;
+    in property <bool> browse-enabled;
+    in property <bool> browse-primary;
+    in property <bool> drop-hover;
+    in property <bool> list-split;
+    in property <string> list-prompt;
+    in property <string> technical;
+    in property <string> technical-label;
+    in property <[string]> column-labels;
+    in property <[string]> log-levels;
+    in-out property <int> log-level-index;
+    in property <int> tone;
+    in property <string> installed;
+    in property <string> latest;
+    in property <string> strategy;
+    in property <string> uptime;
+    in property <string> summary;
+    in property <[ActivityItem]> activity;
+    in property <string> details;
+    in property <bool> details-warning;
+    in property <string> message;
+    in property <bool> message-error;
+    in property <bool> light <=> Theme.light;
+    in property <bool> busy;
+    in property <float> progress: -1;
+    in property <bool> show-search;
+    in property <bool> show-editor;
+    in property <bool> editor-readonly;
+    in-out property <string> search;
+    in-out property <string> editor;
+    in property <[Entry]> entries;
+    in property <[EntryGroup]> entry-groups;
+    in property <[ActionGroup]> action-groups;
+    in property <[ActionGroup]> leading-actions;
+    in property <string> confirmation;
+
+    callback navigate(int);
+    callback action(string);
+    callback select-entry(string);
+    callback entry-action(string, string);
+    callback set-option(string, int);
+    callback filter(string);
+    callback edit(string);
+    callback resolve(bool);
+
+    private property <brush> status-color: tone == 1 ? Theme.green : tone == 2 ? Theme.warning : tone == 3 ? Theme.error : tone == 4 ? Theme.pending : Theme.muted;
+    private property <bool> table-page: page == 1 || page == 2 || page == 6 || (page == 4 && list-split);
+    private property <bool> wide-panels: root.width >= 860px;
+    private property <bool> interactive: !busy && confirmation == "";
+    private property <bool> details-expanded;
+    init => { Palette.color-scheme = root.light ? ColorScheme.light : ColorScheme.dark; }
+    changed light => { Palette.color-scheme = root.light ? ColorScheme.light : ColorScheme.dark; }
+    changed page => { details-expanded = false; content.content-y = 0px; }
+    changed technical => { if (root.page == 5 && root.technical != "") { details-expanded = true; } }
+    changed confirmation => {
+        if (root.confirmation != "") {
+            modal_keys.focus();
+        }
+    }
+
+    HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        spacing: 0px;
+        Rectangle {
+            width: root.width <= 980px ? 187px : 220px;
+            background: Theme.sidebar;
+            VerticalLayout {
+                padding: 13px;
+                spacing: 3px;
+                HorizontalLayout {
+                    height: root.height < 550px ? 52px : 66px;
+                    spacing: 11px;
+                    padding-left: 9px;
+                    alignment: start;
+                    VerticalLayout {
+                        width: 34px;
+                        alignment: center;
+                        Rectangle {
+                            height: 34px;
+                            border-radius: 9px;
+                            background: Theme.strong;
+                            Text { text: "Z"; color: Theme.on-accent; font-size: 22px; font-weight: 850; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+                    Text { text: "Zapret Manager"; color: Theme.text; font-size: 16px; font-weight: 700; vertical-alignment: center; }
+                }
+                for item[index] in root.navigation: VerticalLayout {
+                    if index == 3: Rectangle { height: root.height < 550px ? 7px : 16px; }
+                    if index == 0 || index == 3: HorizontalLayout {
+                        padding-left: 11px;
+                        Caption {
+                            height: 23px;
+                            font-size: 11px;
+                            font-weight: 500;
+                            letter-spacing: 0.8px;
+                            text: index == 0 ? root.management-group : root.system-group;
+                        }
+                    }
+                    NavButton {
+                        label: item;
+                        glyph: root.glyphs[index];
+                        has-glyph: true;
+                        selected: root.page == index;
+                        clicked => { if (root.interactive) { root.navigate(index); } }
+                    }
+                }
+                Rectangle { vertical-stretch: 1; }
+                Divider {}
+                HorizontalLayout {
+                    padding-left: 9px;
+                    Text { text: root.manager-version; color: Theme.muted; font-size: 12px; height: 28px; vertical-alignment: center; }
+                }
+            }
+        }
+
+        Rectangle { width: 1px; background: Theme.border; }
+        VerticalLayout {
+            padding: root.width <= 980px ? 22px : 27px;
+            spacing: 12px;
+            HorizontalLayout {
+                spacing: 10px;
+                min-height: 39px;
+                Text { text: root.navigation[root.page]; color: Theme.text; font-size: 30px; font-weight: 720; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                if root.page == 0: VerticalLayout {
+                    alignment: center;
+                    NavButton {
+                        label: root.updates-link;
+                        outlined: true;
+                        glyph: @image-url("icons/download.svg");
+                        has-glyph: true;
+                        height: 36px;
+                        enabled: root.interactive;
+                        clicked => { root.navigate(2); }
+                    }
+                }
+                if root.page != 0 && root.status != "": VerticalLayout {
+                    alignment: center;
+                    StatusPill { label: root.engine-label + " · " + root.status; tone: root.tone; }
+                }
+            }
+            if root.subtitle != "": Text {
+                text: root.subtitle;
+                color: Theme.muted;
+                wrap: word-wrap;
+            }
+            if root.show-search: HorizontalLayout {
+                spacing: 8px;
+                LineEdit {
+                    placeholder-text: root.search-label;
+                    text <=> root.search;
+                    edited(text) => { root.filter(text); }
+                    enabled: root.interactive;
+                    horizontal-stretch: 1;
+                }
+                if root.page == 1: ComboBox {
+                    width: 145px;
+                    model: root.strategy-sorts;
+                    accessible-label: root.sort-label;
+                    current-index: root.strategy-sort;
+                    enabled: root.interactive;
+                    selected => { root.set-option("strategy-sort", self.current-index); }
+                }
+                if root.page == 1: NavButton {
+                    label: root.favorites-label;
+                    selected: root.only-favorites;
+                    outlined: true;
+                    height: 36px;
+                    enabled: root.interactive;
+                    clicked => { root.action("only-favorites"); }
+                }
+                if root.page == 6: ComboBox {
+                    width: 130px;
+                    model: root.log-levels;
+                    current-index <=> root.log-level-index;
+                    enabled: root.interactive;
+                    selected => { root.set-option("severity", self.current-index); }
+                }
+                if root.page == 4 || root.page == 6: ActionStrip {
+                    groups: root.leading-actions;
+                    locked: !root.interactive;
+                    horizontal-stretch: 0;
+                    invoke(key) => { root.action(key); }
+                }
+            }
+            if root.message != "": Card {
+                HorizontalLayout {
+                    padding: 8px;
+                    padding-left: 11px;
+                    spacing: 9px;
+                    Text {
+                        text: root.message;
+                        color: root.message-error ? Theme.error : Theme.text;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    if root.message-error: Button { text: root.technical-label; clicked => { root.details-expanded = !root.details-expanded; } }
+                }
+            }
+            if root.progress >= 0: Rectangle {
+                height: 4px;
+                border-radius: 2px;
+                background: Theme.raised;
+                Rectangle { width: parent.width * root.progress; height: parent.height; border-radius: 2px; background: Theme.pending; }
+            }
+            content := ScrollView {
+                min-height: 85px;
+                vertical-stretch: 1;
+                content-width: self.width;
+                VerticalLayout {
+                    width: parent.width;
+                    alignment: start;
+                    spacing: 12px;
+                    if root.page == 0: Card {
+                        background: Theme.light ? @linear-gradient(135deg, #f8fffb, #e0f2eb) : @linear-gradient(120deg, #181f28 45%, #1d3636);
+                        VerticalLayout {
+                            padding: 21px;
+                            spacing: 15px;
+                            HorizontalLayout {
+                                spacing: 14px;
+                                alignment: start;
+                                Rectangle {
+                                    width: 48px;
+                                    height: 48px;
+                                    border-radius: 12px;
+                                    border-width: 1px;
+                                    border-color: root.tone == 1 ? Theme.accent-edge : Theme.border;
+                                    background: root.tone == 1 ? Theme.accent-bg : Theme.raised;
+                                    Image {
+                                        source: @image-url("icons/pulse.svg");
+                                        width: 23px;
+                                        height: 23px;
+                                        colorize: root.status-color;
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Caption { text: root.managed-engine-label; font-weight: 400; }
+                                    Text { text: root.status; color: Theme.text; font-size: 23px; font-weight: 700; }
+                                }
+                            }
+                            ActionStrip { groups: root.leading-actions; locked: !root.interactive; invoke(key) => { root.action(key); } }
+                            Divider {}
+                            HorizontalLayout {
+                                alignment: start;
+                                spacing: 20px;
+                                Text {
+                                    text: root.service-label + "  " + root.service-status;
+                                    color: Theme.muted;
+                                    font-size: 12px;
+                                    wrap: word-wrap;
+                                }
+                                Text {
+                                    text: root.uptime-label + "  " + (root.uptime == "" ? "—" : root.uptime);
+                                    color: Theme.muted;
+                                    font-size: 12px;
+                                }
+                                if root.summary != "": Text { text: root.summary; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                            }
+                        }
+                    }
+                    if root.page == 0: HorizontalLayout {
+                        spacing: 12px;
+                        Metric { caption: root.version-label; value: root.installed; glyph: @image-url("icons/service.svg"); }
+                        Metric { caption: root.strategy-label; value: root.strategy; glyph: @image-url("icons/layers.svg"); }
+                        Metric { caption: root.latest-label; value: root.latest; glyph: @image-url("icons/download.svg"); }
+                    }
+                    if root.page == 0 && root.wide-panels: HorizontalLayout {
+                        spacing: 12px;
+                        OverviewEvents {
+                            horizontal-stretch: 1.5;
+                            title: root.activity-label;
+                            log-label: root.logs-link;
+                            empty-text: root.empty-activity;
+                            items: root.activity;
+                            enabled: root.interactive;
+                            open-log => { root.navigate(6); }
+                        }
+                        ZipPanel {
+                            title: root.archive-title;
+                            prompt: root.drop-label;
+                            description: root.drop-help;
+                            browse-label: root.browse-label;
+                            enabled: root.interactive && root.browse-enabled;
+                            primary: root.browse-primary;
+                            drop-hover: root.drop-hover;
+                            browse => { root.action("import-zip"); }
+                        }
+                    }
+                    if root.page == 0 && !root.wide-panels: VerticalLayout {
+                        spacing: 12px;
+                        OverviewEvents {
+                            title: root.activity-label;
+                            log-label: root.logs-link;
+                            empty-text: root.empty-activity;
+                            items: root.activity;
+                            enabled: root.interactive;
+                            open-log => { root.navigate(6); }
+                        }
+                        ZipPanel {
+                            title: root.archive-title;
+                            prompt: root.drop-label;
+                            description: root.drop-help;
+                            browse-label: root.browse-label;
+                            enabled: root.interactive && root.browse-enabled;
+                            primary: root.browse-primary;
+                            drop-hover: root.drop-hover;
+                            browse => { root.action("import-zip"); }
+                        }
+                    }
+                    if root.page == 2 && root.wide-panels: HorizontalLayout {
+                        spacing: 12px;
+                        ReleasePanel {
+                            title: root.latest-label;
+                            release: root.release-feature == "" ? "—" : root.release-feature;
+                            installation: root.release-caption;
+                            actions: root.leading-actions;
+                            enabled: root.interactive;
+                            invoke(key) => { root.action(key); }
+                        }
+                        ZipPanel {
+                            title: root.archive-title;
+                            prompt: root.drop-label;
+                            description: root.drop-help;
+                            browse-label: root.browse-label;
+                            enabled: root.interactive && root.browse-enabled;
+                            primary: root.browse-primary;
+                            drop-hover: root.drop-hover;
+                            browse => { root.action("import-zip"); }
+                        }
+                    }
+                    if root.page == 2 && !root.wide-panels: VerticalLayout {
+                        spacing: 12px;
+                        ReleasePanel {
+                            title: root.latest-label;
+                            release: root.release-feature == "" ? "—" : root.release-feature;
+                            installation: root.release-caption;
+                            actions: root.leading-actions;
+                            enabled: root.interactive;
+                            invoke(key) => { root.action(key); }
+                        }
+                        ZipPanel {
+                            title: root.archive-title;
+                            prompt: root.drop-label;
+                            description: root.drop-help;
+                            browse-label: root.browse-label;
+                            enabled: root.interactive && root.browse-enabled;
+                            primary: root.browse-primary;
+                            drop-hover: root.drop-hover;
+                            browse => { root.action("import-zip"); }
+                        }
+                    }
+                    if root.technical != "" && (root.page == 3 || root.page == 5 || root.details-expanded): VerticalLayout {
+                        spacing: 6px;
+                        if (root.page == 3 || root.page == 5) && !root.message-error: Button {
+                            text: root.technical-label;
+                            horizontal-stretch: 0;
+                            clicked => { root.details-expanded = !root.details-expanded; }
+                        }
+                        if root.details-expanded: Card {
+                            VerticalLayout {
+                                padding: 10px;
+                                spacing: 6px;
+                                Text { text: root.technical; color: Theme.muted; wrap: word-wrap; }
+                                if root.message-error: Button {
+                                    text: root.copy-label;
+                                    horizontal-stretch: 0;
+                                    clicked => { root.action("copy-error"); }
+                                }
+                            }
+                        }
+                    }
+                    if root.details != "" && root.page != 2 && root.page != 0 && root.page != 4 && root.page != 5: Notice {
+                        text: root.details;
+                        warning: root.details-warning;
+                    }
+                    if root.page == 5: Card {
+                        VerticalLayout {
+                            padding: 15px;
+                            spacing: 9px;
+                            PanelTitle { text: root.diagnostics-title; }
+                            if root.details != "": Text { text: root.details; color: Theme.muted; wrap: word-wrap; }
+                            ActionStrip { groups: root.leading-actions; locked: !root.interactive; invoke(key) => { root.action(key); } }
+                        }
+                    }
+                    if root.table-page && root.entries.length > 0: Card {
+                        clip: true;
+                        VerticalLayout {
+                            if root.page == 2: VerticalLayout {
+                                HorizontalLayout {
+                                    height: 44px;
+                                    padding-left: 14px;
+                                    PanelTitle { text: root.release-history; }
+                                }
+                                Divider {}
+                            }
+                            TableLine {
+                                header: true;
+                                log-layout: root.page == 6;
+                                strategy-layout: root.page == 1;
+                                file-layout: root.page == 4;
+                                release-layout: root.page == 2;
+                                entry: { name: root.column-labels[0], second: root.column-labels[1], third: root.column-labels[2], badge: root.column-labels[3] };
+                            }
+                            for item in root.entries: TableLine {
+                                entry: item;
+                                selectable: root.interactive && item.key != "";
+                                enabled: root.interactive;
+                                log-layout: root.page == 6;
+                                strategy-layout: root.page == 1;
+                                file-layout: root.page == 4;
+                                release-layout: root.page == 2;
+                                open-label: root.list-open-label;
+                                clicked => { root.select-entry(item.key); }
+                                invoke(key) => { root.entry-action(key, item.key); }
+                            }
+                        }
+                    }
+                    if root.details != "" && (root.page == 0 || root.page == 2 || root.page == 4): Notice { text: root.details; }
+                    if !root.table-page: VerticalLayout {
+                        spacing: 12px;
+                        for group in root.entry-groups: SettingsPanel {
+                            group: group;
+                            enabled: root.interactive;
+                            uniform-controls: root.page == 7;
+                            pick(key) => { root.select-entry(key); }
+                            choose(key, index) => { root.set-option(key, index); }
+                        }
+                    }
+                    if root.page == 4 && root.list-split && !root.show-editor: Notice { text: root.list-prompt; }
+                    if root.show-editor: Card {
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 8px;
+                            if root.editor-title != "": PanelTitle { text: root.editor-title; }
+                            TextEdit {
+                                min-height: 145px;
+                                text <=> root.editor;
+                                read-only: root.editor-readonly || !root.interactive;
+                                edited => { root.edit(root.editor); }
+                            }
+                        }
+                    }
+                }
+            }
+            ActionStrip { groups: root.action-groups; locked: root.confirmation != ""; invoke(key) => { root.action(key); } }
+        }
+    }
+
+    Rectangle {
+        visible: root.confirmation != "";
+        background: #000000a0;
+        modal_keys := FocusScope {
+            enabled: root.confirmation != "";
+            key-pressed(event) => {
+                if (event.text == Key.Escape) { root.resolve(false); return accept; }
+                return reject;
+            }
+        }
+        TouchArea {}
+        Card {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(568px, parent.width - 80px);
+            height: min(390px, parent.height - 70px);
+            VerticalLayout {
+                padding: 17px;
+                spacing: 10px;
+                ScrollView {
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    VerticalLayout {
+                        width: parent.width;
+                        Text { text: root.confirmation; color: Theme.text; wrap: word-wrap; }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    Button { text: root.cancel-label; clicked => { root.resolve(false); } }
+                    AccentButton { label: root.confirm-label; clicked => { root.resolve(true); } }
+                }
+            }
+        }
+    }
+}
